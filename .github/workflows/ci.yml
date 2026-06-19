@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 코드 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Dart SDK 설정
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: 의존성 설치
+        run: dart pub get
+
+      - name: 정적 분석
+        run: dart analyze
+
+      - name: 코드 포맷 확인
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: 테스트 실행 (커버리지 포함)
+        run: dart test --coverage=coverage
+
+      - name: 커버리지 변환
+        run: |
+          dart pub global activate coverage
+          dart pub global run coverage:format_coverage \
+            --lcov \
+            --in=coverage \
+            --out=coverage/lcov.info \
+            --packages=.dart_tool/package_config.json \
+            --report-on=lib
+
+      - name: Codecov 업로드
+        uses: codecov/codecov-action@v3
+        with:
+          file: coverage/lcov.info

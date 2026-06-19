@@ -1,0 +1,32 @@
+name: Publish to pub.dev
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+jobs:
+  publish:
+    name: pub.dev 배포
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # OIDC 토큰 필요
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+
+      - name: 의존성 설치
+        working-directory: dart_validator
+        run: dart pub get
+
+      - name: 테스트 실행
+        working-directory: dart_validator
+        run: dart test
+
+      - name: pub.dev 배포
+        working-directory: dart_validator
+        run: dart pub publish --force

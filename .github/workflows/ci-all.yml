@@ -1,0 +1,38 @@
+name: CI All Packages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-dart-validator:
+    name: dart_validator 테스트
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dart_validator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test --coverage=coverage
+
+  test-todo-server:
+    name: todo_server 테스트
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: todo_server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test
