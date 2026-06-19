@@ -1,11 +1,9 @@
 
-import 'password_strength.dart';
+  static final RegExp _krIdRegex = RegExp(
+    r'^\d{6}-[1-4]\d{6}$',
+  );
 
-/// 다양한 유효성 검사 정적 메서드를 제공하는 클래스입니다.
-///
-/// 모든 메서드는 정적(static)이므로 인스턴스를 생성하지 않고
-/// `Validators.isEmail(value)` 형태로 바로 사용할 수 있습니다.
-///
-/// ## 예제
-///
-/// 
+  /// 주민등록번호 형식인지 검사합니다.
+  ///
+  /// 형식(XXXXXX-XXXXXXX)만 검사하며 실제 유효성은 검사하지 않습니다.
+  static bool isKrId(String value) => _krIdRegex.hasMatch(value);
