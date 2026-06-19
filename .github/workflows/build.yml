@@ -1,23 +1,14 @@
-name: Build
+name: CI
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+  pull_request:
+    branches: [main]
 
 jobs:
-  build:
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            output: file_organizer-linux
-          - os: macos-latest
-            output: file_organizer-macos
-          - os: windows-latest
-            output: file_organizer-windows.exe
-
-    runs-on: ${{ matrix.os }}
+  test:
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -29,16 +20,44 @@ jobs:
       - name: 의존성 설치
         run: dart pub get
 
-      - name: 테스트 실행
-        run: dart test
+      - name: 테스트 및 커버리지 수집
+        run: dart test --coverage=coverage
 
-      - name: 실행 파일 빌드
+      - name: 커버리지 변환
         run: |
-          mkdir -p build
-          dart compile exe bin/file_organizer.dart -o build/${{ matrix.output }}
+          dart pub global activate coverage
+          dart pub global run coverage:format_coverage \
+            --lcov \
+            --in=coverage \
+            --out=coverage/lcov.info \
+            --packages=.dart_tool/package_config.json \
+            --report-on=lib
 
-      - name: GitHub Release에 업로드
-        uses: actions/upload-artifact@v4
+      - name: Codecov 업로드
+        uses: codecov/codecov-action@v4
+        with:
+          file: coverage/lcov.info
+
+  build:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            output: file_organizer-linux
+          - os: macos-latest
+            output: file_organizer-macos
+          - os: windows-latest
+            output: file_organizer-windows.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - run: dart pub get
+      - run: mkdir -p build && dart compile exe bin/file_organizer.dart -o build/${{ matrix.output }}
+      - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.output }}
           path: build/${{ matrix.output }}
