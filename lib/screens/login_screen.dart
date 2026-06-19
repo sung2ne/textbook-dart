@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/todo_provider.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -20,8 +22,29 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _login() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final provider = context.read<TodoProvider>();
+    final success = await provider.login(
+      _usernameController.text.trim(),
+      _passwordController.text,
+    );
+
+    if (!success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(provider.errorMessage ?? '로그인에 실패했습니다.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.watch<TodoProvider>().state == LoadingState.loading;
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -46,6 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 48),
                 TextFormField(
                   controller: _usernameController,
+                  enabled: !isLoading,
                   decoration: const InputDecoration(
                     labelText: '아이디',
                     prefixIcon: Icon(Icons.person_outline),
@@ -60,6 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
+                  enabled: !isLoading,
                   decoration: InputDecoration(
                     labelText: '비밀번호',
                     prefixIcon: const Icon(Icons.lock_outline),
@@ -81,17 +106,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     if (value == null || value.isEmpty) return '비밀번호를 입력하세요.';
                     return null;
                   },
+                  onFieldSubmitted: (_) => _login(),
                 ),
                 const SizedBox(height: 24),
                 FilledButton(
-                  onPressed: () {
-                    if (_formKey.currentState!.validate()) {
-                      // 로그인 처리 (Ch 05에서 구현)
-                    }
-                  },
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('로그인', style: TextStyle(fontSize: 16)),
+                  onPressed: isLoading ? null : _login,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('로그인', style: TextStyle(fontSize: 16)),
                   ),
                 ),
               ],
