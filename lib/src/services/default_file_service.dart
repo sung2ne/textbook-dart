@@ -1,0 +1,31 @@
+import 'dart:io';
+
+import '../models/file_info.dart';
+import '../utils/file_utils.dart';
+import 'file_service.dart';
+
+/// [FileService]의 실제 구현체.
+class DefaultFileService implements FileService {
+  const DefaultFileService();
+
+  @override
+  Future<List<FileInfo>> collectFiles(
+    Directory dir, {
+    bool recursive = false,
+    Set<String>? extensions,
+  }) {
+    return file_utils.collectFiles(dir, recursive: recursive, extensions: extensions);
+  }
+
+  @override
+  Future<String> moveFile(File source, String destDir) {
+    return moveFileSafely(source, destDir);
+  }
+
+  @override
+  Future<String> readAsString(File file) => file.readAsString();
+
+  @override
+  Future<void> writeAsString(File file, String content) =>
+      file.writeAsString(content);
+}
