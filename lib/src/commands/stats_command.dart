@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
+import '../utils/csv_utils.dart';
 import '../utils/file_utils.dart';
 
 class StatsCommand extends Command<void> {
@@ -30,6 +32,11 @@ class StatsCommand extends Command<void> {
           'json': 'JSON 형식으로 출력합니다.',
           'csv': 'CSV 형식으로 출력합니다.',
         },
+      )
+      ..addOption(
+        'output',
+        abbr: 'o',
+        help: '결과를 저장할 파일 경로 (생략 시 stdout).',
       );
   }
 
@@ -44,6 +51,7 @@ class StatsCommand extends Command<void> {
     final targetPath = argResults!['path'] as String;
     final recursive = argResults!['recursive'] as bool;
     final format = argResults!['format'] as String;
+    final outputPath = argResults!['output'] as String?;
 
     final dir = Directory(p.absolute(targetPath));
     if (!dir.existsSync()) {
@@ -51,9 +59,8 @@ class StatsCommand extends Command<void> {
     }
 
     final files = await collectFiles(dir, recursive: recursive);
-
-    // 카테고리별 집계
     final stats = <String, ({int count, int totalBytes})>{};
+
     for (final f in files) {
       final category = extensionToCategory(f.extension);
       final current = stats[category] ?? (count: 0, totalBytes: 0);
@@ -63,50 +70,54 @@ class StatsCommand extends Command<void> {
       );
     }
 
+    String output;
     switch (format) {
-      case 'table':
-        _printTable(stats, files.length);
       case 'json':
-        _printJson(stats);
+        output = _toJson(stats);
       case 'csv':
-        _printCsv(stats);
+        output = _toCsv(stats);
+      default:
+        output = _toTable(stats, files.length);
+    }
+
+    if (outputPath != null) {
+      await File(outputPath).writeAsString(output);
+      print('결과 저장: $outputPath');
+    } else {
+      print(output);
     }
   }
 
-  void _printTable(
+  String _toJson(Map<String, ({int count, int totalBytes})> stats) {
+    const encoder = JsonEncoder.withIndent('  ');
+    return encoder.convert({
+      for (final e in stats.entries)
+        e.key: {'count': e.value.count, 'bytes': e.value.totalBytes},
+    });
+  }
+
+  String _toCsv(Map<String, ({int count, int totalBytes})> stats) {
+    return toCsv([
+      for (final e in stats.entries)
+        {'category': e.key, 'count': e.value.count, 'bytes': e.value.totalBytes},
+    ]);
+  }
+
+  String _toTable(
     Map<String, ({int count, int totalBytes})> stats,
     int total,
   ) {
-    print('카테고리          파일 수    크기');
-    print('-' * 40);
+    final buffer = StringBuffer();
+    buffer.writeln('카테고리          파일 수    크기');
+    buffer.writeln('-' * 40);
     for (final entry in stats.entries) {
       final mb = (entry.value.totalBytes / (1024 * 1024)).toStringAsFixed(1);
-      print(
+      buffer.writeln(
         '${entry.key.padRight(16)} ${entry.value.count.toString().padLeft(6)}    $mb MB',
       );
     }
-    print('-' * 40);
-    print('합계              ${total.toString().padLeft(6)}');
-  }
-
-  void _printJson(Map<String, ({int count, int totalBytes})> stats) {
-    final buffer = StringBuffer('{\n');
-    final entries = stats.entries.toList();
-    for (var i = 0; i < entries.length; i++) {
-      final e = entries[i];
-      final comma = i < entries.length - 1 ? ',' : '';
-      buffer.writeln(
-        '  "${e.key}": {"count": ${e.value.count}, "bytes": ${e.value.totalBytes}}$comma',
-      );
-    }
-    buffer.write('}');
-    print(buffer);
-  }
-
-  void _printCsv(Map<String, ({int count, int totalBytes})> stats) {
-    print('category,count,bytes');
-    for (final e in stats.entries) {
-      print('${e.key},${e.value.count},${e.value.totalBytes}');
-    }
+    buffer.writeln('-' * 40);
+    buffer.write('합계              ${total.toString().padLeft(6)}');
+    return buffer.toString();
   }
 }

@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
+import '../utils/csv_utils.dart';
+import '../utils/file_utils.dart';
+
 class RenameCommand extends Command<void> {
   RenameCommand() {
     argParser
@@ -15,12 +18,14 @@ class RenameCommand extends Command<void> {
       ..addOption(
         'pattern',
         help: '변경 전 파일명 패턴 (정규식).',
-        mandatory: true,
       )
       ..addOption(
         'replacement',
         help: '변경 후 파일명.',
-        mandatory: true,
+      )
+      ..addOption(
+        'rules-csv',
+        help: '규칙이 담긴 CSV 파일 경로.',
       )
       ..addFlag(
         'dry-run',
@@ -38,16 +43,57 @@ class RenameCommand extends Command<void> {
   @override
   Future<void> run() async {
     final targetPath = argResults!['path'] as String;
-    final pattern = argResults!['pattern'] as String;
-    final replacement = argResults!['replacement'] as String;
+    final pattern = argResults!['pattern'] as String?;
+    final replacement = argResults!['replacement'] as String?;
+    final rulesCsvPath = argResults!['rules-csv'] as String?;
     final dryRun = argResults!['dry-run'] as bool;
+
+    // 규칙 수집
+    final rules = <({String pattern, String replacement})>[];
+
+    if (rulesCsvPath != null) {
+      final csvContent = await File(rulesCsvPath).readAsString();
+      final csvRules = parseRulesFromCsv(csvContent);
+      rules.addAll(csvRules.map((r) => (pattern: r.pattern, replacement: r.replacement)));
+    }
+
+    if (pattern != null && replacement != null) {
+      rules.add((pattern: pattern, replacement: replacement));
+    }
+
+    if (rules.isEmpty) {
+      usageException('--pattern/--replacement 또는 --rules-csv 중 하나를 지정해야 합니다.');
+    }
 
     final dir = Directory(p.absolute(targetPath));
     if (!dir.existsSync()) {
       usageException('디렉토리가 존재하지 않습니다: $targetPath');
     }
 
-    print('이름 변경: $pattern → $replacement (dry-run: $dryRun)');
-    // 실제 로직은 Ch 03에서 구현합니다.
+    if (dryRun) print('[dry-run 모드]\n');
+
+    final files = await collectFiles(dir);
+    var renamed = 0;
+
+    for (final fileInfo in files) {
+      var newName = fileInfo.name;
+
+      for (final rule in rules) {
+        final regex = RegExp(rule.pattern);
+        newName = newName.replaceAll(regex, rule.replacement);
+      }
+
+      if (newName == fileInfo.name) continue;
+
+      print('  ${fileInfo.name} → $newName');
+
+      if (!dryRun) {
+        final newPath = p.join(p.dirname(fileInfo.path), newName);
+        await File(fileInfo.path).rename(newPath);
+        renamed++;
+      }
+    }
+
+    print('\n완료: ${dryRun ? "시뮬레이션" : "변경"} ${dryRun ? 0 : renamed}개 파일');
   }
 }
