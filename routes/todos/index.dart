@@ -16,13 +16,11 @@ Future<Response> onRequest(RequestContext context) async {
 Future<Response> _getTodos(RequestContext context) async {
   final repo = context.read<TodoRepository>();
   final params = context.request.uri.queryParameters;
+  final userId = context.read<int>(); // JWT에서 추출된 userId
 
   final limit = parseIntParam(params, 'limit', defaultValue: 20, max: 100);
   final offset = parseIntParam(params, 'offset', defaultValue: 0, min: 0);
   final completed = parseBoolParam(params, 'completed');
-
-  // 인증 미들웨어에서 주입된 userId (Ch 06에서 구현)
-  const userId = 1; // 임시
 
   final todos = repo.findByUserId(
     userId,
@@ -44,8 +42,7 @@ Future<Response> _createTodo(RequestContext context) async {
   final repo = context.read<TodoRepository>();
   final json = await context.request.json() as Map<String, dynamic>;
   final request = CreateTodoRequest.fromJson(json);
-
-  const userId = 1; // Ch 06에서 JWT에서 추출
+  final userId = context.read<int>();
 
   final todo = repo.create(title: request.title, userId: userId);
   return createdResponse(todo.toJson());
