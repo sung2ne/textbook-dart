@@ -4,6 +4,9 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
 import '../utils/file_utils.dart';
+import '../utils/progress_bar.dart';
+import '../utils/prompt.dart';
+import '../utils/terminal.dart';
 
 class OrganizeCommand extends Command<void> {
   OrganizeCommand() {
@@ -29,6 +32,12 @@ class OrganizeCommand extends Command<void> {
         abbr: 'r',
         help: '하위 디렉토리까지 탐색합니다.',
         negatable: false,
+      )
+      ..addFlag(
+        'yes',
+        abbr: 'y',
+        help: '확인 없이 바로 실행합니다.',
+        negatable: false,
       );
   }
 
@@ -44,45 +53,66 @@ class OrganizeCommand extends Command<void> {
     final dest = argResults!['dest'] as String? ?? source;
     final dryRun = argResults!['dry-run'] as bool;
     final recursive = argResults!['recursive'] as bool;
+    final skipConfirm = argResults!['yes'] as bool;
 
     final sourceDir = Directory(p.absolute(source));
     if (!sourceDir.existsSync()) {
       usageException('소스 디렉토리가 존재하지 않습니다: $source');
     }
 
-    print('정리 시작: ${sourceDir.path}');
-    if (dryRun) print('[dry-run 모드] 실제 파일을 이동하지 않습니다.\n');
-
+    Terminal.info('파일 수집 중: ${sourceDir.path}');
     final files = await collectFiles(sourceDir, recursive: recursive);
+
     if (files.isEmpty) {
-      print('처리할 파일이 없습니다.');
+      Terminal.warning('처리할 파일이 없습니다.');
       return;
     }
 
-    var moved = 0;
-    var skipped = 0;
+    Terminal.info('파일 ${Terminal.bold(files.length.toString())}개 발견');
 
-    for (final fileInfo in files) {
-      final category = extensionToCategory(fileInfo.extension);
-      final targetDir = p.join(p.absolute(dest), category);
-      final targetPath = p.join(targetDir, fileInfo.name);
-
-      print('  ${fileInfo.name} → $category/');
-
-      if (!dryRun) {
-        final actualPath = await moveFileSafely(
-          File(fileInfo.path),
-          targetDir,
-        );
-        if (actualPath != targetPath) {
-          print('    (이름 충돌: ${p.basename(actualPath)}로 저장)');
-        }
-        moved++;
-      } else {
-        skipped++;
+    if (dryRun) {
+      Terminal.warning('[dry-run 모드] 실제 파일을 이동하지 않습니다.');
+    } else if (!skipConfirm) {
+      final ok = await confirm(
+        '${files.length}개 파일을 정리하시겠습니까?',
+        defaultValue: true,
+      );
+      if (!ok) {
+        Terminal.warning('취소되었습니다.');
+        return;
       }
     }
 
-    print('\n완료: ${dryRun ? '시뮬레이션' : '이동'} ${dryRun ? skipped : moved}개 파일');
+    final bar = ProgressBar(
+      total: files.length,
+      label: '정리 중',
+    );
+
+    var moved = 0;
+    var failed = 0;
+
+    for (var i = 0; i < files.length; i++) {
+      final fileInfo = files[i];
+      bar.update(i + 1);
+
+      if (!dryRun) {
+        try {
+          final category = extensionToCategory(fileInfo.extension);
+          final targetDir = p.join(p.absolute(dest), category);
+          await moveFileSafely(File(fileInfo.path), targetDir);
+          moved++;
+        } catch (e) {
+          failed++;
+        }
+      }
+    }
+
+    bar.complete();
+
+    if (dryRun) {
+      Terminal.success('시뮬레이션 완료 (${files.length}개 파일)');
+    } else {
+      Terminal.success('완료: ${moved}개 이동, ${failed}개 실패');
+    }
   }
 }
