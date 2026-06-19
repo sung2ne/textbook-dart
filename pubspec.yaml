@@ -1,5 +1,5 @@
-dependencies:
-  dart_frog: ^1.4.0
-  sqlite3: ^2.4.3
-  dart_jsonwebtoken: ^2.14.0
-  crypto: ^3.0.3
+dev_dependencies:
+  lints: ^3.0.0
+  test: ^1.24.0
+  mocktail: ^1.0.3
+  dart_frog_test: ^0.1.2
