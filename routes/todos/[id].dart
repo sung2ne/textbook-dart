@@ -2,13 +2,12 @@ import 'package:dart_frog/dart_frog.dart';
 
 import '../../lib/src/dto/todo_dto.dart';
 import '../../lib/src/exceptions.dart';
+import '../../lib/src/repositories/todo_repository.dart';
 import '../../lib/src/utils/response_utils.dart';
 
 Future<Response> onRequest(RequestContext context, String id) async {
   final todoId = int.tryParse(id);
-  if (todoId == null) {
-    throw const ValidationException('유효하지 않은 ID입니다.');
-  }
+  if (todoId == null) throw const ValidationException('유효하지 않은 ID입니다.');
 
   return switch (context.request.method) {
     HttpMethod.get => _getTodo(context, todoId),
@@ -19,30 +18,28 @@ Future<Response> onRequest(RequestContext context, String id) async {
 }
 
 Future<Response> _getTodo(RequestContext context, int id) async {
-  // Ch 05에서 DB 조회로 교체
-  if (id > 2) throw const NotFoundException('할 일을 찾을 수 없습니다.');
-
-  final todo = {'id': id, 'title': '할 일 $id', 'completed': false};
-  return okResponse(todo);
+  final repo = context.read<TodoRepository>();
+  final todo = repo.findById(id);
+  if (todo == null) throw const NotFoundException('할 일을 찾을 수 없습니다.');
+  return okResponse(todo.toJson());
 }
 
 Future<Response> _updateTodo(RequestContext context, int id) async {
+  final repo = context.read<TodoRepository>();
   final json = await context.request.json() as Map<String, dynamic>;
   final request = UpdateTodoRequest.fromJson(json);
 
-  if (id > 2) throw const NotFoundException('할 일을 찾을 수 없습니다.');
+  final updated = repo.update(
+    id: id,
+    title: request.title,
+    completed: request.completed,
+  );
 
-  final updated = {
-    'id': id,
-    'title': request.title ?? '할 일 $id',
-    'completed': request.completed ?? false,
-    'updatedAt': DateTime.now().toIso8601String(),
-  };
-
-  return okResponse(updated);
+  return okResponse(updated.toJson());
 }
 
 Future<Response> _deleteTodo(RequestContext context, int id) async {
-  if (id > 2) throw const NotFoundException('할 일을 찾을 수 없습니다.');
+  final repo = context.read<TodoRepository>();
+  repo.delete(id); // 없으면 NotFoundException 던짐
   return noContentResponse();
 }

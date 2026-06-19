@@ -1,6 +1,8 @@
 import 'package:dart_frog/dart_frog.dart';
 
 import '../../lib/src/dto/todo_dto.dart';
+import '../../lib/src/repositories/todo_repository.dart';
+import '../../lib/src/utils/query_params.dart';
 import '../../lib/src/utils/response_utils.dart';
 
 Future<Response> onRequest(RequestContext context) async {
@@ -12,40 +14,39 @@ Future<Response> onRequest(RequestContext context) async {
 }
 
 Future<Response> _getTodos(RequestContext context) async {
-  final queryParams = context.request.uri.queryParameters;
-  final completed = queryParams['completed'];
-  final limit = int.tryParse(queryParams['limit'] ?? '20') ?? 20;
-  final offset = int.tryParse(queryParams['offset'] ?? '0') ?? 0;
+  final repo = context.read<TodoRepository>();
+  final params = context.request.uri.queryParameters;
 
-  // Ch 05에서 DB 연동
-  final todos = <Map<String, dynamic>>[
-    {'id': 1, 'title': '할 일 1', 'completed': false},
-    {'id': 2, 'title': '할 일 2', 'completed': true},
-  ];
+  final limit = parseIntParam(params, 'limit', defaultValue: 20, max: 100);
+  final offset = parseIntParam(params, 'offset', defaultValue: 0, min: 0);
+  final completed = parseBoolParam(params, 'completed');
 
-  final filtered = completed != null
-      ? todos.where((t) => t['completed'] == (completed == 'true')).toList()
-      : todos;
+  // 인증 미들웨어에서 주입된 userId (Ch 06에서 구현)
+  const userId = 1; // 임시
+
+  final todos = repo.findByUserId(
+    userId,
+    completed: completed,
+    limit: limit,
+    offset: offset,
+  );
+  final total = repo.countByUserId(userId, completed: completed);
 
   return listResponse(
-    filtered,
-    total: filtered.length,
+    todos.map((t) => t.toJson()).toList(),
+    total: total,
     page: offset ~/ limit + 1,
     limit: limit,
   );
 }
 
 Future<Response> _createTodo(RequestContext context) async {
+  final repo = context.read<TodoRepository>();
   final json = await context.request.json() as Map<String, dynamic>;
   final request = CreateTodoRequest.fromJson(json);
 
-  // Ch 05에서 DB 저장
-  final newTodo = {
-    'id': 3,
-    'title': request.title,
-    'completed': false,
-    'createdAt': DateTime.now().toIso8601String(),
-  };
+  const userId = 1; // Ch 06에서 JWT에서 추출
 
-  return createdResponse(newTodo);
+  final todo = repo.create(title: request.title, userId: userId);
+  return createdResponse(todo.toJson());
 }
